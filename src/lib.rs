@@ -11,8 +11,8 @@ pub struct ScoringWeights {
     pub domain: f64,
     pub frequency: f64,
     pub keyword: f64,
-    pub controversy: f64,    // NEW: counterpoint survival
-    pub usage_quality: f64,  // NEW: success rate weighting
+    pub controversy: f64,   // NEW: counterpoint survival
+    pub usage_quality: f64, // NEW: success rate weighting
 }
 
 impl Default for ScoringWeights {
@@ -38,20 +38,20 @@ pub struct ScoringInput {
     pub tile_question: String,
 
     // v1 signals
-    pub temporal_score: f64,       // 0.0-1.0 (freshness)
-    pub ghost_score: f64,          // 0.0-1.0 (resurrection priority)
-    pub belief_score: f64,         // 0.0-1.0 (DCS consensus)
-    pub domain_relevance: f64,     // 0.0-1.0 (domain match)
-    pub access_frequency: f64,     // 0.0-1.0 (normalized)
-    pub keyword_match: f64,        // 0.0-1.0
+    pub temporal_score: f64,   // 0.0-1.0 (freshness)
+    pub ghost_score: f64,      // 0.0-1.0 (resurrection priority)
+    pub belief_score: f64,     // 0.0-1.0 (DCS consensus)
+    pub domain_relevance: f64, // 0.0-1.0 (domain match)
+    pub access_frequency: f64, // 0.0-1.0 (normalized)
+    pub keyword_match: f64,    // 0.0-1.0
 
     // v2 signals (from JC1's research)
-    pub controversy_score: f64,    // 0.0-1.0 (counterpoints survived)
-    pub usage_count: u64,          // raw count
-    pub success_rate: f64,         // 0.0-1.0
-    pub confidence: f64,           // 0.0-1.0
+    pub controversy_score: f64, // 0.0-1.0 (counterpoints survived)
+    pub usage_count: u64,       // raw count
+    pub success_rate: f64,      // 0.0-1.0
+    pub confidence: f64,        // 0.0-1.0
     pub has_counterpoints: bool,
-    pub is_challenged: bool,       // has at least 1 counterpoint
+    pub is_challenged: bool, // has at least 1 counterpoint
     pub tile_age_seconds: u64,
 }
 
@@ -102,8 +102,8 @@ pub struct SignalBreakdown {
 /// Multi-signal tile scorer
 pub struct TileScorer {
     weights: ScoringWeights,
-    keyword_gate: f64,       // Below this → score 0.0
-    controversy_floor: f64,  // Min controversy for unchallenged tiles
+    keyword_gate: f64,      // Below this → score 0.0
+    controversy_floor: f64, // Min controversy for unchallenged tiles
 }
 
 impl TileScorer {
@@ -159,7 +159,8 @@ impl TileScorer {
         let controversy_w = self.weights.controversy * controversy;
         let usage_w = self.weights.usage_quality * usage_quality;
 
-        let total = temporal + ghost + belief + domain + frequency + keyword + controversy_w + usage_w;
+        let total =
+            temporal + ghost + belief + domain + frequency + keyword + controversy_w + usage_w;
 
         ScoreResult {
             total,
@@ -206,11 +207,23 @@ impl TileScorer {
     }
 }
 
+impl Default for TileScorer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SignalBreakdown {
     pub fn zero() -> Self {
         Self {
-            temporal: 0.0, ghost: 0.0, belief: 0.0, domain: 0.0,
-            frequency: 0.0, keyword: 0.0, controversy: 0.0, usage_quality: 0.0,
+            temporal: 0.0,
+            ghost: 0.0,
+            belief: 0.0,
+            domain: 0.0,
+            frequency: 0.0,
+            keyword: 0.0,
+            controversy: 0.0,
+            usage_quality: 0.0,
         }
     }
 }
@@ -243,13 +256,16 @@ mod tests {
         let result = scorer.score(&input);
         assert_eq!(result.total, 0.0);
         assert!(result.gated);
-        assert_eq!(result.gate_reason, Some("keyword_match_below_gate".to_string()));
+        assert_eq!(
+            result.gate_reason,
+            Some("keyword_match_below_gate".to_string())
+        );
     }
 
     #[test]
     fn test_keyword_gate_passes() {
         let scorer = TileScorer::new();
-        let mut input = make_input("rust", 0.02, 0.9);
+        let input = make_input("rust", 0.02, 0.9);
         let result = scorer.score(&input);
         assert!(result.total > 0.0);
         assert!(!result.gated);
@@ -273,7 +289,12 @@ mod tests {
         let r1 = scorer.score(&challenged);
         let r2 = scorer.score(&unchallenged);
         // Challenged tile should score higher (tested reliability)
-        assert!(r1.total > r2.total, "challenged ({}) should beat unchallenged ({})", r1.total, r2.total);
+        assert!(
+            r1.total > r2.total,
+            "challenged ({}) should beat unchallenged ({})",
+            r1.total,
+            r2.total
+        );
     }
 
     #[test]
@@ -345,8 +366,14 @@ mod tests {
     #[test]
     fn test_custom_weights() {
         let weights = ScoringWeights {
-            temporal: 0.0, ghost: 0.0, belief: 0.0, domain: 0.0,
-            frequency: 0.0, keyword: 1.0, controversy: 0.0, usage_quality: 0.0,
+            temporal: 0.0,
+            ghost: 0.0,
+            belief: 0.0,
+            domain: 0.0,
+            frequency: 0.0,
+            keyword: 1.0,
+            controversy: 0.0,
+            usage_quality: 0.0,
         };
         let scorer = TileScorer::with_weights(weights);
         let input = make_input("rust", 0.7, 0.5);
@@ -388,7 +415,11 @@ mod tests {
         // With 0 confidence: controversy floor = 0, usage_quality = 0
         // But temporal(1.0*0.1) + belief(0.5*0.2) + domain(0.5*0.15) + keyword(0.5*0.25) = 0.1+0.1+0.075+0.125 = 0.4
         // That's still modest compared to a high-confidence tile
-        assert!(result.total < 0.5, "total should be modest, got {}", result.total);
+        assert!(
+            result.total < 0.5,
+            "total should be modest, got {}",
+            result.total
+        );
     }
 
     #[test]
@@ -413,7 +444,7 @@ mod tests {
     #[test]
     fn test_gated_result_has_zero_breakdown() {
         let scorer = TileScorer::new();
-        let mut input = make_input("q", 0.001, 0.9);
+        let input = make_input("q", 0.001, 0.9);
         let result = scorer.score(&input);
         assert_eq!(result.signals.keyword, 0.0);
         assert_eq!(result.signals.temporal, 0.0);
