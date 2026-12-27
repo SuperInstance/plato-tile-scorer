@@ -126,6 +126,24 @@ impl TileScorer {
     /// Score a single tile
     pub fn score(&self, input: &ScoringInput) -> ScoreResult {
         // Keyword gate: if keyword match is too low, tile is irrelevant
+        // A signal that is not a finite number is not known, so it cannot rank.
+        let finite = [
+            input.temporal_score,
+            input.ghost_score,
+            input.belief_score,
+            input.domain_relevance,
+            input.access_frequency,
+            input.keyword_match,
+            input.controversy_score,
+            input.success_rate,
+            input.confidence,
+        ]
+        .iter()
+        .all(|v| v.is_finite());
+        if !finite {
+            return ScoreResult::gate("non_finite_input");
+        }
+
         if input.keyword_match < self.keyword_gate {
             return ScoreResult {
                 total: 0.0,
@@ -138,7 +156,10 @@ impl TileScorer {
         // Controversy signal: unchallenged tiles get a floor value
         // DeepSeek's insight: untested reliability < tested reliability
         let controversy = if input.has_counterpoints {
-            input.controversy_score
+            // Never below what the same tile gets unchallenged.
+            input
+                .controversy_score
+                .max(self.controversy_floor * input.confidence)
         } else {
             // Unchallenged tiles: penalize slightly (unknown reliability)
             self.controversy_floor * input.confidence
@@ -161,6 +182,10 @@ impl TileScorer {
 
         let total =
             temporal + ghost + belief + domain + frequency + keyword + controversy_w + usage_w;
+
+        if !total.is_finite() {
+            return ScoreResult::gate("non_finite_weights");
+        }
 
         ScoreResult {
             total,
@@ -186,7 +211,7 @@ impl TileScorer {
             .enumerate()
             .map(|(i, input)| (i, self.score(input)))
             .collect();
-        results.sort_by(|a, b| b.1.total.partial_cmp(&a.1.total).unwrap());
+        results.sort_by(|a, b| b.1.total.total_cmp(&a.1.total));
         results
     }
 
@@ -210,6 +235,17 @@ impl TileScorer {
 impl Default for TileScorer {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl ScoreResult {
+    fn gate(reason: &str) -> Self {
+        Self {
+            total: 0.0,
+            signals: SignalBreakdown::zero(),
+            gated: true,
+            gate_reason: Some(reason.to_string()),
+        }
     }
 }
 
