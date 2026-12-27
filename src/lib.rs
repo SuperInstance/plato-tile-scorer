@@ -1,3 +1,4 @@
+#![doc = include_str!("../README.md")]
 //! plato-tile-scorer v2 — Multi-signal scoring with controversy signal
 //! From DeepSeek's insight: "Evolution needs predators"
 //! Tiles that survive counterpoints are MORE reliable than unchallenged tiles
