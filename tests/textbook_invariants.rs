@@ -70,7 +70,10 @@ fn test_signal_breakdown_stores_raw_inputs() {
     assert_eq!(result.signals.domain, input.domain_relevance);
     assert_eq!(result.signals.frequency, input.access_frequency);
     assert_eq!(result.signals.keyword, input.keyword_match);
-    assert_eq!(result.signals.controversy, input.controversy_score);
+    // controversy is derived since the counterpoint-survival fix in this PR:
+    // with counterpoints it is max(raw, floor*confidence); default floor 0.3 here
+    // gives 0.3*0.9 = 0.27, above the raw 0.2 input.
+    assert!((result.signals.controversy - (0.3 * 0.9)).abs() < 1e-12);
     // usage_quality is derived, not raw: success_rate * min(1, ln(usage_count+1)/10);
     // usage_count defaults to 0 in minimal(), so it is 0 here.
     assert_eq!(result.signals.usage_quality, 0.0);
