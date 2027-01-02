@@ -49,7 +49,18 @@ out; [plato-room-search](https://github.com/SuperInstance/plato-room-search) is 
 | survived challenges | `controversy_score` with `has_counterpoints: true`, otherwise 0.3 × `confidence` | 0.05 |
 | worked when used | `success_rate`, `usage_count` | 0.05 |
 
-`TileScorer::with_weights` takes your own weights. `cargo run --example own_weights` ranks
+To change some weights and keep the rest:
+
+```rust
+use plato_tile_scorer::{ScoringWeights, TileScorer};
+
+let scorer = TileScorer::with_weights(ScoringWeights {
+    temporal: 0.5,
+    ..ScoringWeights::default()
+});
+```
+
+ `cargo run --example own_weights` ranks
 the same answers in two ways.
 
 ## Why it exists
@@ -206,7 +217,7 @@ impl TileScorer {
 ### Failure modes
 
 - No panics.
-- `score` returns `0.0` if keyword gate is exceeded.
+- A `keyword_match` below the gate, 0.01, gives a result with `total` 0.0 and `gated` true.
 - `score_with_deadband` does not panic, but `priority` is case-sensitive.
 
 ### Install
