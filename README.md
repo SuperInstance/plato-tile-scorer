@@ -2,6 +2,56 @@
 
 Multi-signal tile scoring with controversy signal and counterpoint survival.
 
+Ranks stored answers, called tiles, by eight signals: how well the words match, how fresh
+the answer is, how much it is used, whether it has survived being challenged, and so on.
+You work out the signals; this crate weighs them, adds them up and sorts.
+
+## Quick start
+
+```toml
+[dependencies]
+plato-tile-scorer = "2.1"
+```
+
+```rust
+use plato_tile_scorer::{ScoringInput, TileScorer};
+
+// minimal() fills in middling values; set the signals you know, each from 0 to 1.
+let mut fresh = ScoringInput::minimal("channel depth", "It is 4 m deep.");
+fresh.keyword_match = 0.9;
+
+let mut stale = fresh.clone();
+stale.temporal_score = 0.1;
+
+let mut off_topic = ScoringInput::minimal("channel depth", "Paint the hull.");
+off_topic.keyword_match = 0.0; // no match at all: always scores 0
+
+let ranked = TileScorer::new().rank(&[off_topic, stale, fresh]);
+
+// Each result is (place in the list you passed in, score).
+let order: Vec<usize> = ranked.iter().map(|(i, _)| *i).collect();
+assert_eq!(order, [2, 1, 0]);
+assert!(ranked[2].1.gated);
+assert_eq!(ranked[2].1.gate_reason.as_deref(), Some("keyword_match_below_gate"));
+```
+
+The texts in a `ScoringInput` are not read. In particular `keyword_match` is yours to work
+out; [plato-room-search](https://github.com/SuperInstance/plato-room-search) is one way.
+
+| Signal | Field | Weight |
+|---|---|---|
+| the words match | `keyword_match` | 0.25 |
+| sources agree | `belief_score` | 0.20 |
+| right topic | `domain_relevance` | 0.15 |
+| fresh | `temporal_score` | 0.10 |
+| worth bringing back | `ghost_score` | 0.10 |
+| used often | `access_frequency` | 0.10 |
+| survived challenges | `controversy_score` with `has_counterpoints: true`, otherwise 0.3 × `confidence` | 0.05 |
+| worked when used | `success_rate`, `usage_count` | 0.05 |
+
+`TileScorer::with_weights` takes your own weights. `cargo run --example own_weights` ranks
+the same answers in two ways.
+
 ## Why it exists
 
 This crate scores tiles based on multiple signals, with a novel **controversy signal** that rewards tiles that survive counterpoints. It is designed for use in systems where reliability and challenge-resistance are important, such as knowledge bases or content ranking systems.
@@ -29,7 +79,7 @@ It is **not** a general-purpose ranking library. It does not implement full mach
 
 ### Proof Sketches
 
-- **Controversy signal**: Proved by code logic. If `has_counterpoints`, use `controversy_score`; otherwise, apply floor.
+- **Controversy signal**: Proved by code logic. If `has_counterpoints`, use `controversy_score`, but never less than the floor; otherwise, apply the floor.
 - **Usage quality**: Proved by formula. `ln` normalization ensures diminishing returns.
 - **Keyword gate**: Proved by early return logic.
 
@@ -42,18 +92,19 @@ It is **not** a general-purpose ranking library. It does not implement full mach
 
 ### Example 1: Basic scoring
 
-```text
+```rust
 use plato_tile_scorer::{TileScorer, ScoringInput};
 
 let scorer = TileScorer::new();
 let input = ScoringInput::minimal("rust", "content");
 let result = scorer.score(&input);
-assert_eq!(result.total, 0.4); // 0.1*1.0 + 0.2*0.5 + 0.15*0.5 + 0.25*0.5 = 0.4
+// 0.1*1.0 (fresh) + 0.2*0.5 + 0.15*0.5 + 0.25*0.5 + 0.05*0.3*0.5 (unchallenged)
+assert!((result.total - 0.4075).abs() < 1e-9);
 ```
 
 ### Example 2: Controversy signal
 
-```text
+```rust
 use plato_tile_scorer::{TileScorer, ScoringInput};
 
 let scorer = TileScorer::new();
@@ -66,7 +117,7 @@ assert!(result.signals.controversy > 0.0);
 
 ### Example 3: Usage quality
 
-```text
+```rust
 use plato_tile_scorer::{TileScorer, ScoringInput};
 
 let scorer = TileScorer::new();
@@ -160,36 +211,28 @@ impl TileScorer {
 
 ### Install
 
-```toml
-plato-tile-scorer = "2.0"
-```
+See the quick start at the top.
 
 ## Honest limitations
 
-- Does not handle NaN or infinity in inputs.
+- A signal that is NaN or infinite scores the whole tile 0, with `gate_reason` `non_finite_input`.
 - Assumes all inputs are in [0.0, 1.0] range for signals.
 - No support for dynamic weights during scoring.
 - Does not support multi-threaded scoring.
 - No support for custom normalization functions.
-
-## Interconnections
-
-This crate is designed to work with `plato-tile-indexer` for input generation and `plato-tile-ranker` for ranking.
 
 ## References
 
 - DeepSeek, "Evolution needs predators", 2026
 - JC1, "Reliability through challenge", 2026
 
-## Not this? Look next
-
-- `tile-scorer`: Simpler, no controversy or usage quality.
-- `relevance-scorer`: Does not include counterpoint or usage signals.
-
 ## Goes with
 
-- `plato-tile-indexer`: Provides `ScoringInput`.
-- `plato-tile-ranker`: Ranks results from this scorer.
+- [plato-room-search](https://github.com/SuperInstance/plato-room-search) finds candidates by keyword.
+- [plato-temporal-validity](https://github.com/SuperInstance/plato-temporal-validity) works out freshness: its `decay_factor()` is a `temporal_score`.
+- [plato-afterlife](https://github.com/SuperInstance/plato-afterlife) keeps notes that fade: a note's `weight` can be the `ghost_score`.
+- [plato-trust-beacon](https://github.com/SuperInstance/plato-trust-beacon) turns reports into a score you can use as `belief_score`.
+- [plato-tile-ranker](https://github.com/SuperInstance/plato-tile-ranker) is a separate ranker with fewer signals.
 
 ## Help improve / expand
 
