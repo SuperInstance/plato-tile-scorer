@@ -60,7 +60,7 @@ let scorer = TileScorer::with_weights(ScoringWeights {
 });
 ```
 
- `cargo run --example own_weights` ranks
+`cargo run --example own_weights` ranks
 the same answers in two ways.
 
 ## Why it exists
